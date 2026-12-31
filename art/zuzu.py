@@ -16,6 +16,22 @@ C = dict(line="#241a33", hair="#7a3f9d", hairhi="#a565c9", skin="#e0a276", blush
          lens="#8fdcff", gold="#ffc94a", water="#4db8ff", tear="#6cc8ff")
 
 
+def write_png(path, size, px):
+    """A square picture from {(x, y): "#rrggbb"}; everything else is see-through."""
+    raw = b""
+    for y in range(size):
+        raw += b"\0"
+        for x in range(size):
+            c = px.get((x, y))
+            raw += bytes.fromhex(c[1:]) + b"\xff" if c else b"\0\0\0\0"
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
 class Pic:
     def __init__(self, angle=0):
         self.px, self.fx = {}, {}
@@ -57,18 +73,7 @@ class Pic:
                 if q not in self.px:
                     out[q] = C["line"]
         out.update(self.px)
-        raw = b""
-        for y in range(N):
-            raw += b"\0"
-            for x in range(N):
-                c = out.get((x, y))
-                raw += bytes.fromhex(c[1:]) + b"\xff" if c else b"\0\0\0\0"
-
-        def chunk(tag, data):
-            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-        with open(path, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", N, N, 8, 6, 0, 0, 0))
-                    + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+        write_png(path, N, out)
 
 
 def head(p, dx=0, dy=0, eyes="open", mouth="grin", turn=0):

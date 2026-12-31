@@ -64,11 +64,17 @@ Item {
         onFileChanged: reload()
         onLoaded: {
             var res = Skin.validate(text())
-            if (!res.ok) { console.warn("omalife: skin rejected:", res.errors.join("; ")); Qt.callLater(next); return }
+            if (!res.ok) { console.warn("omalife: skin rejected:", res.errors.join("; ")); giveUp(); return }
             root.skinDir = root.skinCandidates(root.skinId)[root._skinTry]
             root.skin = res.skin
         }
-        onLoadFailed: function (err) { Qt.callLater(next) }
+        onLoadFailed: function (err) { giveUp() }
+        // later, and only if no other skin was asked for by then: at startup the
+        // default one is still failing here when the settings name the real one
+        function giveUp() {
+            var failed = path
+            Qt.callLater(function () { if (skinFile.path === failed) skinFile.next() })
+        }
         function next() {
             root._skinTry++
             var c = root.skinCandidates(root.skinId)
@@ -131,15 +137,30 @@ Item {
     function roamTargets() {
         if (!root.roamsScreens || !root.targetScreen) return []
         return Path.neighbours(root.targetScreen, Quickshell.screens).filter(function (n) {
-            if (settings.hideFullscreen !== true) return true
             var sc = Quickshell.screens
-            for (var i = 0; i < sc.length; i++) {
-                if (sc[i].name !== n.name) continue
-                var m = Hyprland.monitorFor(sc[i])
-                return !(m && m.activeWorkspace && m.activeWorkspace.hasFullscreen === true)
-            }
+            for (var i = 0; i < sc.length; i++) if (sc[i].name === n.name) return root.welcomes(sc[i])
             return false
         })
+    }
+    function welcomes(scr) {
+        if (settings.hideFullscreen !== true) return true
+        var m = Hyprland.monitorFor(scr)
+        return !(m && m.activeWorkspace && m.activeWorkspace.hasFullscreen === true)
+    }
+    // The screens it can be carried to by hand, the one it is on included.
+    function carryScreens() {
+        return Array.from(Quickshell.screens).filter(function (scr) { return scr === root.targetScreen || root.welcomes(scr) })
+    }
+    // A screen's place on the desktop, and what bars take up there.
+    function place(scr) {
+        var size = logicalSize(scr), m = scr ? Hyprland.monitorFor(scr) : null
+        var inset = m && m.lastIpcObject ? m.lastIpcObject.reserved : null
+        return { name: scr ? scr.name : "", x: scr ? scr.x : 0, y: scr ? scr.y : 0, width: size.w, height: size.h, inset: inset && inset.length === 4 ? inset : [0, 0, 0, 0] }
+    }
+    // Put down on another screen: a visit when it roams between them, else its new home.
+    function moveTo(name) {
+        if (root.roamsScreens) root.roamScreen = name
+        else setSetting("monitor", name)
     }
     // A screen's size in logical px, the unit layer margins use. On a scaled
     // Hyprland monitor Quickshell can report physical pixels instead.

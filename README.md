@@ -27,7 +27,7 @@ OmaLife is a break reminder you won't mute, because it's not a timer: it's a lit
 - **Knows you got up.** Away for 5+ minutes? That's a break: the stretch timer resets and a walk is logged for you.
 - **A mood that mirrors your day.** Fresh, thriving, happy, okay, tired, wilting. You'll see it on its face before you read any number.
 - **A streak and a year of squares.** A day counts when you took 70% of its breaks. Days you're not at the computer never break the streak. Click the buddy for today's count and a GitHub-style year.
-- **Four buddies, and room for yours.** Sprout, Drip, Mochi and Zuzu come built in; a skin is a folder of PNGs and a small JSON file.
+- **Five buddies, and room for yours.** Sprout, Drip, Mochi, Zuzu and Kyu come built in; a skin is a folder of PNGs and a small JSON file.
 - **English and Português.** Follows your system language, or pick one.
 - **Light and private.** One timer a minute inside the Omarchy shell. No network, no accounts, no telemetry. Your history is a JSON file on your disk.
 
@@ -63,7 +63,7 @@ Your history stays in `~/.local/state/omalife/` and your settings in `~/.config/
 | --- | --- |
 | Click the buddy | Opens the panel: today, streak, your year, settings. While it's asking, a click shows the question again. |
 | Right-click the buddy | It says something. |
-| Drag the buddy | Put it anywhere along the edges; it remembers. |
+| Drag the buddy | Put it anywhere along the edges, or carry it to another monitor; it remembers. |
 | Bar icon | Click for the panel, middle-click to hide or show the buddy, right-click answers *Done* while it's asking. |
 | `+` on a habit in the panel | Logs a break you took on your own. |
 
