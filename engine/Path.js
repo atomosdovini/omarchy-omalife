@@ -95,3 +95,33 @@ function wallEnd(left, top, W, H, foot) {
   if (top) return left ? 0 : 2 * H + W
   return left ? H - foot : H + W + foot
 }
+
+// ---- carried by hand from screen to screen, in desktop coordinates. Screens
+// here also have `inset`, what bars take up: [left, top, right, bottom].
+
+function covers(s, px, py) { return px >= s.x && px < s.x + s.width && py >= s.y && py < s.y + s.height }
+
+// The screen under a point, or the closest one.
+function screenAt(px, py, screens) {
+  var best = null, least = Infinity
+  for (var i = 0; i < screens.length; i++) {
+    var s = screens[i]
+    if (covers(s, px, py)) return s
+    var dx = Math.max(s.x - px, 0, px - s.x - s.width), dy = Math.max(s.y - py, 0, py - s.y - s.height)
+    if (dx * dx + dy * dy < least) { least = dx * dx + dy * dy; best = s }
+  }
+  return best
+}
+
+// Where a box held at (x, y) by a pointer at (px, py) ends up: it may hang over
+// a side with another screen beyond, and stops at any other.
+function carry(x, y, size, px, py, screens) {
+  var s = screenAt(px, py, screens)
+  if (!s) return { x: x, y: y, name: "" }
+  function open(qx, qy) { return screens.some(function (o) { return o !== s && covers(o, qx, qy) }) }
+  if (!open(s.x + s.width + 1, py)) x = Math.min(x, s.x + s.width - s.inset[2] - size)
+  if (!open(s.x - 1, py)) x = Math.max(x, s.x + s.inset[0])
+  if (!open(px, s.y + s.height + 1)) y = Math.min(y, s.y + s.height - s.inset[3] - size)
+  if (!open(px, s.y - 1)) y = Math.max(y, s.y + s.inset[1])
+  return { x: x, y: y, name: s.name }
+}

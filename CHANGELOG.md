@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Kyu, a fifth built-in buddy: a little nine-tailed fox, drawn by `art/kyu.py`. Its tails sway one after another while it sits, stream behind as it walks, and wrap it into a wheel when it rolls.
+- Carry the buddy from one monitor to another: it follows the pointer across, hangs over both screens at the border and drops, flies or stays where you let go. A roaming buddy visits that screen; otherwise (or with `"roamScreens": false`) it moves there for good. It does not go to a monitor showing a fullscreen window while it hides from those.
+- Dragging a buddy that does not roam keeps up with the pointer. It used to move only half as far.
 - The built-in buddies really walk: a walk cycle of 16 frames each, facing the way they go, instead of one pose flipped back and forth (which turned Mochi, drawn from the side, around at every step). The frames follow the ground covered, so feet do not slide at any size. Drip flows instead: it slides along, its tip trailing and drops pinching off behind, rests as a wobbling drop, and never rolls.
 - Skins may list `steps`, the frames of a walk cycle, and `stride`, the ground one cycle covers; `rest`, a loop for standing still; and `"roll": false` for a buddy that never rolls.
 

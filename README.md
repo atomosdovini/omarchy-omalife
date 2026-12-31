@@ -63,7 +63,7 @@ Your history stays in `~/.local/state/omalife/` and your settings in `~/.config/
 | --- | --- |
 | Click the buddy | Opens the panel: today, streak, your year, settings. While it's asking, a click shows the question again. |
 | Right-click the buddy | It says something. |
-| Drag the buddy | Put it anywhere along the edges; it remembers. |
+| Drag the buddy | Put it anywhere along the edges, or carry it to another monitor; it remembers. |
 | Bar icon | Click for the panel, middle-click to hide or show the buddy, right-click answers *Done* while it's asking. |
 | `+` on a habit in the panel | Logs a break you took on your own. |
 

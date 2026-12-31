@@ -335,6 +335,26 @@ test("other screens: nearest each way, out one side and in the other", () => {
 })
 const client = (o) => ({ address: "0x1", at: [200, 1000], size: [800, 400], workspace: { id: 1 }, monitor: 0, floating: true, focusHistoryID: 0, class: "foot", tags: [], mapped: true, hidden: false, ...o })
 const VIEW = { x: 0, y: 890, width: 1536, height: 838, workspace: 1, monitor: 0 }
+test("a carried box crosses to another screen, and stops at every other side", () => {
+  const at = (name, x, y, inset = [0, 26, 0, 0]) => ({ name, x, y, width: 1000, height: 600, inset })
+  const low = at("low", 0, 600), high = at("high", 0, 0), both = [low, high]
+  const carry = (px, py, screens) => plain(Path.carry(px - 40, py - 40, 80, px, py, screens))
+  assert.equal(Path.screenAt(500, 600, both).name, "low")
+  assert.equal(Path.screenAt(500, 599.9, both).name, "high")
+  assert.equal(Path.screenAt(-50, 700, both).name, "low")
+  assert.equal(Path.screenAt(5, 5, []), null)
+  assert.deepEqual(carry(500, 900, both), { x: 460, y: 860, name: "low" })
+  assert.deepEqual(carry(500, 610, both), { x: 460, y: 570, name: "low" })      // hangs over into the other
+  assert.deepEqual(carry(500, 590, both), { x: 460, y: 550, name: "high" })
+  assert.deepEqual(carry(500, 610, [low]), { x: 460, y: 626, name: "low" })     // stops under the bar
+  assert.deepEqual(carry(500, 5, both), { x: 460, y: 26, name: "high" })
+  assert.deepEqual(carry(3, 1195, both), { x: 0, y: 1120, name: "low" })
+  assert.deepEqual(carry(999, 900, both), { x: 920, y: 860, name: "low" })
+  // beside, but lower: only where the two really meet
+  const side = [at("a", 0, 0), at("b", 1000, 300)]
+  assert.equal(carry(990, 400, side).x, 950)
+  assert.equal(carry(990, 100, side).x, 920)
+})
 test("ledges: only windows here, with room above; title bars count", () => {
   const find = (...c) => plain(Ledges.find(c, VIEW, 90))
   assert.deepEqual(find(client({})), [{ id: "0x1", x: 200, y: 110, spans: [[200, 1000]] }])

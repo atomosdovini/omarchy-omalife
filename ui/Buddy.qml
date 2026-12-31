@@ -54,16 +54,14 @@ PanelWindow {
     implicitWidth: Math.ceil(Math.max(bubbleWidth + 8, spriteSize + 8))
     implicitHeight: Math.ceil(spriteSize + bubbleRoom)
 
-    // offset from the corner; live while dragging (at the bottom only sideways)
-    property real dragDX: 0
-    property real dragDY: 0
+    // offset from the corner
     // kept on screen: an offset saved on a wider monitor (or another layout)
     // would otherwise push the buddy out of sight
     readonly property var screenSize: service ? service.logicalSize(screen) : ({ w: 4000, h: 4000 })
     readonly property real roomX: Math.max(0, screenSize.w - implicitWidth)
     readonly property real roomY: Math.max(0, screenSize.h - implicitHeight)
-    readonly property real offX: Math.min(roomX, Math.max(0, (s.offset ? s.offset.x : 24) + dragDX))
-    readonly property real offY: Math.min(roomY, Math.max(0, (s.offset ? s.offset.y : 24) + dragDY))
+    readonly property real offX: Math.min(roomX, Math.max(0, s.offset ? s.offset.x : 24))
+    readonly property real offY: Math.min(roomY, Math.max(0, s.offset ? s.offset.y : 24))
 
     mask: Region {
         regions: [spriteRegion, bubbleRegion]
@@ -278,8 +276,130 @@ PanelWindow {
         }
     }
 
+    // ---- in the pointer's hand, also across screens. The window stays where it is
+    // meanwhile, as the pointer's moves are told from there; past its edges (and
+    // all over when the window is only a corner) `carriers` below draw the buddy.
+    property bool held: false
+    property real deskX: 0             // its top left on the desktop
+    property real deskY: 0
+    property real gripX: 0             // where on it the pointer holds it
+    property real gripY: 0
+    property string over: ""           // the screen under the pointer
+    property string heldFrom: ""       // the screen it was picked up on
+    property bool lifted: false        // the carriers are up
+    property var landing: null         // let go of: waiting for the window to be where it was put
+    readonly property bool carried: held || landing !== null
+    readonly property bool away: leg === "switch" || held && (!roam || over !== heldFrom)
+    // The window's top left on the desktop.
+    function origin() {
+        var p = service.place(screen), left = p.x + p.inset[0], top = p.y + p.inset[1]
+        if (roam) return { x: left, y: top }
+        return {
+            x: cornerRight ? p.x + p.width - p.inset[2] - margins.right - width : left + margins.left,
+            y: isBottom ? p.y + p.height - p.inset[3] - height : top + margins.top
+        }
+    }
+    function pickUp(px, py) {
+        var o = origin()
+        gripX = px - o.x - spriteBox.x
+        gripY = py - o.y - spriteBox.y
+        halt()
+        landing = null
+        airborne = false
+        perchId = ""
+        lifted = false
+        heldFrom = screen ? screen.name : ""
+        carry(px, py)
+        held = true
+        Hyprland.refreshMonitors()     // bars may have come or gone
+    }
+    function carry(px, py) {
+        var desk = service.carryScreens().map(service.place)
+        var to = Path.carry(px - gripX, py - gripY, spriteSize, px, py, desk)
+        over = to.name
+        if (!roam) {
+            // only where the corner's offset can put it
+            var p = Path.screenAt(px, py, desk), off = offsetFor(to.x, to.y, p)
+            to.x = cornerRight ? p.x + p.width - p.inset[2] - off.x - spriteSize : p.x + p.inset[0] + off.x
+            to.y = isBottom ? p.y + p.height - p.inset[3] - spriteSize : p.y + p.inset[1] + off.y
+        }
+        deskX = to.x
+        deskY = to.y
+        if (!roam) return
+        var o = origin()
+        airX = deskX - o.x
+        airY = deskY - o.y
+    }
+    function offsetFor(x, y, p) {
+        return {
+            x: Math.round(Path.clamp(cornerRight ? p.x + p.width - p.inset[2] - x - spriteSize : x - p.x - p.inset[0], 0, Math.max(0, p.width - implicitWidth))),
+            y: isBottom ? Math.round(offY) : Math.round(Path.clamp(y - p.y - p.inset[1], 0, Math.max(0, p.height - implicitHeight)))
+        }
+    }
+    function letGo(vx, vy) {
+        if (!held) return
+        if (roam && over === heldFrom) { release(vx, vy); return }
+        landing = { vx: vx, vy: vy, size: spriteSize, was: "", calm: 0, frames: 0 }
+        leg = "switch"
+        held = false
+        if (!roam) {
+            var desk = service.carryScreens().map(service.place)
+            for (var i = 0; i < desk.length; i++) if (desk[i].name === over) service.setOffset(offsetFor(deskX, deskY, desk[i]))
+        }
+        if (over !== heldFrom) service.moveTo(over)
+    }
+    // A few frames later the window is there: carry on from where it was let go.
+    FrameAnimation {
+        running: win.landing !== null
+        onTriggered: {
+            var l = win.landing, now = win.width + "x" + win.height
+            l.calm = win.backingWindowVisible && win.maxX > 0 && now === l.was ? l.calm + 1 : 0
+            l.was = now
+            if (l.calm >= 3 || ++l.frames > 60) win.settle()
+        }
+    }
+    function settle() {
+        var l = landing
+        landing = null
+        leg = ""
+        if (!roam) return
+        var o = origin()
+        airX = deskX + (l.size - spriteSize) / 2 - o.x      // the size differs between scales
+        airY = deskY + l.size - spriteSize - o.y
+        held = true
+        look()
+        release(l.vx, l.vy)
+    }
+    Timer { running: win.held && !win.roam; interval: 40; onTriggered: win.lifted = true }
+    Variants {
+        id: carriers
+        model: win.carried ? win.service.carryScreens().filter(function (scr) { return !win.roam || scr.name !== win.heldFrom }) : []
+        PanelWindow {
+            id: carrier
+            required property var modelData
+            readonly property var mon: Hyprland.monitorFor(modelData)
+            readonly property real size: (win.skin ? win.skin.size : 38) * Settings.unit(win.s.size, mon && mon.scale > 0 ? mon.scale : win.dpr)
+            screen: modelData
+            color: "transparent"
+            WlrLayershell.namespace: "omalife"
+            WlrLayershell.layer: win.WlrLayershell.layer
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            exclusionMode: ExclusionMode.Ignore
+            anchors { top: true; bottom: true; left: true; right: true }
+            mask: Region {}
+            Image {
+                x: win.deskX + (win.spriteSize - width) / 2 - carrier.modelData.x
+                y: win.deskY + win.spriteSize - height + (win.isBottom && win.skin ? win.skin.ground * width / win.skin.size : 0) - carrier.modelData.y
+                width: carrier.size
+                height: carrier.size
+                source: win.service ? win.service.frameUrl(win.pose) : ""
+                smooth: false
+                mipmap: false
+            }
+        }
+    }
+
     // ---- in the air: jumping, falling, thrown (engine/Air.js)
-    property bool held: false          // in the pointer's hand
     property bool airborne: false
     property bool thrown: false        // tumbles, and rolls on after landing
     property real airX: 0
@@ -417,7 +537,7 @@ PanelWindow {
         if (!service) return "idle"
         if (service.reaction) return service.reaction
         if (pending) return flip ? "call" : Words.frameFor(pending.habit, pending.tip)
-        if (held) return "alert"
+        if (carried) return "alert"
         if (airborne) return "cheer"
         if (walking) return "walk"
         if (asleep) return "sleep"
@@ -486,6 +606,7 @@ PanelWindow {
         Item {
             id: stand
             anchors.fill: parent
+            visible: !(win.held && win.lifted)     // not the whole box: the pointer holds on to that
             rotation: win.roam ? win.spot.angle : 0
             Behavior on rotation { enabled: win.animate; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
@@ -579,59 +700,34 @@ PanelWindow {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 hoverEnabled: true
                 cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                property point start
+                property var start
                 property bool moved: false
-                property real grabX: 0
-                property real grabY: 0
                 property var trail: []
                 QtObject { id: drag; property bool active: false }
+                function onDesk(e) {
+                    var p = mapToItem(null, e.x, e.y), o = win.origin()
+                    return { x: p.x + o.x, y: p.y + o.y }
+                }
                 onPressed: function (e) {
-                    start = mapToGlobal(e.x, e.y)
+                    start = onDesk(e)
                     moved = false
-                    grabX = spriteBox.x
-                    grabY = spriteBox.y
                 }
                 onPositionChanged: function (e) {
                     if (!(pressedButtons & Qt.LeftButton)) return
-                    var g = mapToGlobal(e.x, e.y)
-                    var dx = g.x - start.x, dy = g.y - start.y
-                    if (!moved && Math.abs(dx) + Math.abs(dy) < 6) return
-                    if (win.roam) {
-                        if (!moved) {
-                            // picked up, wherever it has got to since the press
-                            grabX = spriteBox.x - dx
-                            grabY = spriteBox.y - dy
-                            trail = []
-                            win.halt()
-                            win.airborne = false
-                            win.perchId = ""
-                            win.held = true
-                        }
-                        moved = true
-                        drag.active = true
-                        win.airX = Path.clamp(grabX + dx, 0, win.maxX)
-                        win.airY = Path.clamp(grabY + dy, 0, win.maxY)
-                        trail = trail.slice(-15).concat([{ t: Date.now(), x: g.x, y: g.y }])
-                        return
-                    }
+                    var g = onDesk(e)
+                    if (!moved && Math.abs(g.x - start.x) + Math.abs(g.y - start.y) < 6) return
+                    if (!moved) { trail = []; win.pickUp(g.x, g.y) }     // wherever it has got to since the press
+                    else win.carry(g.x, g.y)
                     moved = true
                     drag.active = true
-                    win.dragDX = win.isRight ? -dx : dx
-                    win.dragDY = win.isBottom ? 0 : dy
+                    trail = trail.slice(-15).concat([{ t: Date.now(), x: g.x, y: g.y }])
                 }
-                onCanceled: { drag.active = false; if (win.held) win.release(0, 0) }
+                onCanceled: { drag.active = false; win.letGo(0, 0) }
                 onReleased: function (e) {
                     if (drag.active) {
                         drag.active = false
-                        if (win.roam) {
-                            if (!win.held) return
-                            var v = Air.speed(trail, Date.now())
-                            win.release(v.vx, v.vy)
-                            return
-                        }
-                        var o = { x: Math.max(0, Math.round(win.offX)), y: Math.max(0, Math.round(win.offY)) }
-                        win.dragDX = 0; win.dragDY = 0
-                        win.service.setOffset(o)
+                        var v = Air.speed(trail, Date.now())
+                        win.letGo(v.vx, v.vy)
                         return
                     }
                     if (e.button === Qt.RightButton) win.service.poke()
@@ -647,7 +743,7 @@ PanelWindow {
         id: bubble
         service: win.service
         talk: win.service ? win.service.talk : null
-        visible: !!talk && win.visible
+        visible: !!talk && win.visible && !win.away
         width: win.bubbleWidth
         x: win.isRight ? Math.max(0, spriteBox.x + win.spriteSize * 0.75 - width)
             : Math.min(spriteBox.x + win.spriteSize * 0.25, win.width - width)
