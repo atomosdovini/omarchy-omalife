@@ -64,11 +64,17 @@ Item {
         onFileChanged: reload()
         onLoaded: {
             var res = Skin.validate(text())
-            if (!res.ok) { console.warn("omalife: skin rejected:", res.errors.join("; ")); Qt.callLater(next); return }
+            if (!res.ok) { console.warn("omalife: skin rejected:", res.errors.join("; ")); giveUp(); return }
             root.skinDir = root.skinCandidates(root.skinId)[root._skinTry]
             root.skin = res.skin
         }
-        onLoadFailed: function (err) { Qt.callLater(next) }
+        onLoadFailed: function (err) { giveUp() }
+        // later, and only if no other skin was asked for by then: at startup the
+        // default one is still failing here when the settings name the real one
+        function giveUp() {
+            var failed = path
+            Qt.callLater(function () { if (skinFile.path === failed) skinFile.next() })
+        }
         function next() {
             root._skinTry++
             var c = root.skinCandidates(root.skinId)
